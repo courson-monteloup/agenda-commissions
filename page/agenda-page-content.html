@@ -8,7 +8,9 @@
     background: #F9FEFD; border: 1px solid #C7C7C7; border-radius: 4px; font-size: .95rem; }
   #agenda-legend .agenda-legend-item { display: flex; align-items: center; gap: .4rem; color: #27272A; }
   #agenda-legend .agenda-legend-dot { width: .8rem; height: .8rem; border-radius: 4px; flex: none; }
-  #agenda-calendar { font-size: 1rem; }
+  #agenda-calendar { font-size: 1.1rem; }
+  .agenda-day-cell { border: 1px solid #C7C7C7; }
+  .agenda-day-row { border-bottom: 1px solid #C7C7C7; }
   /* FullCalendar v7 : plus de classes fixes ciblables en CSS (rendu interne atomique/hashé) —
      on injecte nos propres noms de classe via les ClassName Inputs (eventClass, buttonClass,
      toolbarTitleClass) plutôt que de cibler .fc-event/.fc-button-primary comme en v6. */
@@ -16,15 +18,31 @@
      part sans thème (on n'en charge aucun, seul skeleton.css est chargé) — le point de
      couleur est donc dessiné à la main via ::before, convention visuelle habituelle d'un
      agenda (couleur + heure + titre). */
-  .agenda-event { border-radius: 4px; cursor: pointer; display: flex; align-items: baseline; gap: .4rem; padding: .1rem .3rem; }
+  /* FullCalendar calcule la hauteur de chaque ligne de semaine à partir du contenu le plus
+     haut de la grille, puis l'applique uniformément à toutes les lignes (y compris les
+     vides) — un titre long qui se replie sur plusieurs lignes fait donc grossir TOUTE la
+     grille. On tronque le titre sur une seule ligne dans la grille (le texte complet reste
+     accessible via la modale au clic) pour garder des lignes compactes. */
+  .agenda-event { border-radius: 4px; cursor: pointer; display: flex; align-items: center; gap: .4rem;
+    padding: .1rem .3rem; min-width: 0; }
   .agenda-event:hover { background: #F9FEFD; }
   .agenda-event::before { content: ''; width: .6rem; height: .6rem; min-width: .6rem; border-radius: 50%;
-    background: var(--fc-event-color, #888888); align-self: center; }
+    background: var(--fc-event-color, #888888); }
+  .agenda-event > div { display: flex; align-items: baseline; gap: .35rem; min-width: 0; overflow: hidden; }
+  .agenda-event > div > div:first-child { flex: none; }
+  .agenda-event > div > div:last-child { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; min-width: 0; }
   .agenda-toolbar-title { font-size: 1.2rem; font-weight: 600; color: #27272A; text-transform: capitalize; }
   .agenda-btn { background: #257BC1; border: 1px solid #257BC1; color: #fff; border-radius: 4px;
     padding: .35rem .8rem; font-size: .9rem; cursor: pointer; }
   .agenda-btn:hover { background: #2270B0; border-color: #2270B0; }
   .agenda-btn:disabled { opacity: .5; cursor: default; }
+  /* Les sections de la barre d'outils (groupe Grille/Liste, groupe Précédent/Suivant,
+     bouton Aujourd'hui) sont en display:block par défaut dans skeleton.css — elles se
+     retrouvent donc empilées verticalement plutôt qu'alignées sur une seule ligne. */
+  .agenda-toolbar-section { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+  .agenda-button-group { display: inline-flex; }
+  .agenda-day-header, .agenda-day-number { font-weight: 700; }
+  .agenda-day-header-alt { display: none; }
 
   #agenda-modal-backdrop { display: none; position: fixed; inset: 0; background: rgba(39,39,42,.5); z-index: 9999;
     align-items: center; justify-content: center; padding: 1rem; }
@@ -201,16 +219,37 @@
       buildLegend(data.commissions);
 
       var calendar = new FullCalendar.Calendar(calendarEl, {
-        initialView: 'dayGridMonth',
+        initialView: 'listMonth',
         locale: 'fr',
         firstDay: 1,
-        height: 'auto',
-        headerToolbar: { left: 'title', right: 'prev,next today' },
+        // height:'auto' ne réduit pas en dessous d'un plancher par ligne calculé via
+        // aspectRatio — c'est ce plancher qu'il faut réduire directement (nombre plus
+        // grand = calendrier moins haut), pas 'auto' qui ne fait que grandir au besoin.
+        aspectRatio: 2.2,
+        headerToolbar: { left: 'title', right: 'dayGridMonth,listMonth prev,next today' },
+        buttons: {
+          dayGridMonth: { text: 'Grille' },
+          listMonth: { text: 'Liste' },
+        },
         events: data.events.map(toFullCalendarEvent),
         eventClick: function (info) { info.jsEvent.preventDefault(); openEventModal(info); },
         eventClass: 'agenda-event',
         toolbarTitleClass: 'agenda-toolbar-title',
         buttonClass: 'agenda-btn',
+        toolbarSectionClass: 'agenda-toolbar-section',
+        buttonGroupClass: 'agenda-button-group',
+        dayCellClass: 'agenda-day-cell',
+        dayRowClass: 'agenda-day-row',
+        dayHeaderClass: 'agenda-day-header',
+        dayCellTopClass: 'agenda-day-number',
+        listDayHeaderClass: 'agenda-day-header',
+        // "jeudi 6 août 2026" en une seule ligne, plutôt que date + jour sur deux lignes
+        // séparées (comportement par défaut : listDayFormat à gauche, listDayAltFormat à
+        // droite). listDayAltFormat:false ne suffit pas à masquer le second bloc dans
+        // cette version — on le cache explicitement via son ClassName Input dédié.
+        listDayFormat: { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' },
+        listDayAltFormat: false,
+        listDayHeaderInnerClass: function (info) { return info.level === 1 ? 'agenda-day-header-alt' : ''; },
       });
       calendar.render();
     })

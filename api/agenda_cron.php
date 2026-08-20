@@ -482,7 +482,7 @@ function agenda_derive_commission_name_from_url(string $url): string {
     return ucfirst($base);
 }
 
-function agenda_process_feed(string $label, string $url, array $window): ?array {
+function agenda_process_feed(string $label, string $url, array $window, ?string $displayName = null): ?array {
     $raw = agenda_fetch_feed($label, $url);
     if ($raw === null) return null;
 
@@ -492,7 +492,10 @@ function agenda_process_feed(string $label, string $url, array $window): ?array 
         return null;
     }
 
-    $commission = $parsed['calname'] ?? agenda_derive_commission_name_from_url($url);
+    // display_name (configuré dans feeds.php) prime sur X-WR-CALNAME : le nom du calendrier
+    // ANCT est souvent un identifiant technique bref ("travaux"), pas le nom présentable
+    // voulu sur la page publique ("Commission travaux et grands projets").
+    $commission = $displayName ?? $parsed['calname'] ?? agenda_derive_commission_name_from_url($url);
     $color = $parsed['color'] ?? '#888888';
 
     $groups = agenda_group_vevents_by_uid($parsed['vevents']);
@@ -501,8 +504,12 @@ function agenda_process_feed(string $label, string $url, array $window): ?array 
         $occurrences = agenda_expand_recurrence($group, $window['expansion_start'], $window['expansion_end']);
         foreach ($occurrences as $occ) {
             $events[] = [
-                'id' => "{$commission}:{$uid}:" . $occ['start']->format('c'),
+                // L'id et le suivi de résilience s'appuient sur $label (stable, défini dans
+                // feeds.php), jamais sur $commission (nom d'AFFICHAGE, qui peut être renommé
+                // à tout moment sans que ça doive faire réapparaître/dupliquer un événement).
+                'id' => "{$label}:{$uid}:" . $occ['start']->format('c'),
                 'uid' => $uid,
+                'feed_label' => $label,
                 'commission' => $commission,
                 'color' => $color,
                 'title' => $occ['summary'],
@@ -518,15 +525,17 @@ function agenda_process_feed(string $label, string $url, array $window): ?array 
         }
     }
 
-    return ['commission' => $commission, 'color' => $color, 'events' => $events];
+    return ['commission' => $commission, 'color' => $color, 'label' => $label, 'events' => $events];
 }
 
 /**
- * Fusionne existant + entrant. Les événements existants dont la commission a échoué ce run
- * sont conservés (résilience). Dédoublonnage par id, l'entrant écrase l'existant en cas de collision.
+ * Fusionne existant + entrant. Les événements existants dont le FLUX (feed_label, stable —
+ * jamais le nom d'affichage "commission", qui peut être renommé sans changer d'identité) a
+ * échoué ce run sont conservés (résilience). Dédoublonnage par id, l'entrant écrase
+ * l'existant en cas de collision.
  */
-function agenda_merge(array $existingEvents, array $incomingEvents, array $succeededCommissions, DateTimeImmutable $now): array {
-    $kept = array_filter($existingEvents, fn($e) => !in_array($e['commission'], $succeededCommissions, true));
+function agenda_merge(array $existingEvents, array $incomingEvents, array $succeededLabels, DateTimeImmutable $now): array {
+    $kept = array_filter($existingEvents, fn($e) => !in_array($e['feed_label'] ?? null, $succeededLabels, true));
 
     $byId = [];
     foreach (array_merge($kept, $incomingEvents) as $e) {
@@ -551,9 +560,9 @@ function agenda_run(string $dataFile, string $feedsFile): void {
     $incoming = [];
     $succeeded = [];
     foreach ($feeds as $feed) {
-        $result = agenda_process_feed($feed['label'], $feed['url'], $window);
+        $result = agenda_process_feed($feed['label'], $feed['url'], $window, $feed['display_name'] ?? null);
         if ($result === null) continue;
-        $succeeded[] = $result['commission'];
+        $succeeded[] = $result['label'];
         $incoming = array_merge($incoming, $result['events']);
         agenda_log("FEED_OK label={$feed['label']} commission={$result['commission']} events=" . count($result['events']));
     }

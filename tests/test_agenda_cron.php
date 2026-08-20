@@ -211,20 +211,34 @@ test('filter_window: événement futur proche (11 mois) gardé', in_array('2027-
 test('filter_window: événement trop lointain (12 mois+) exclu', !in_array('2027-09-01', $filtresStarts));
 
 // ── 13. Fusion / résilience ───────────────────────────────────────────────────
+// La résilience et le dédoublonnage s'appuient sur feed_label (stable, défini dans
+// feeds.php), jamais sur "commission" (nom d'AFFICHAGE, modifiable à tout moment).
 
 $existants = [
-    ['id' => 'travaux:uid1:2026-08-01', 'commission' => 'Travaux', 'start' => '2026-08-01T10:00:00+02:00', 'title' => 'Ancien titre'],
-    ['id' => 'aleconserve:uid2:2026-08-05', 'commission' => 'ALEC', 'start' => '2026-08-05T10:00:00+02:00', 'title' => 'Réunion ALEC (flux en échec ce run)'],
+    ['id' => 'travaux:uid1:2026-08-01', 'feed_label' => 'travaux', 'commission' => 'Travaux', 'start' => '2026-08-01T10:00:00+02:00', 'title' => 'Ancien titre'],
+    ['id' => 'alec:uid2:2026-08-05', 'feed_label' => 'alec', 'commission' => 'ALEC', 'start' => '2026-08-05T10:00:00+02:00', 'title' => 'Réunion ALEC (flux en échec ce run)'],
 ];
 $entrants = [
-    ['id' => 'travaux:uid1:2026-08-01', 'commission' => 'Travaux', 'start' => '2026-08-01T10:00:00+02:00', 'title' => 'Titre mis à jour'],
+    ['id' => 'travaux:uid1:2026-08-01', 'feed_label' => 'travaux', 'commission' => 'Travaux', 'start' => '2026-08-01T10:00:00+02:00', 'title' => 'Titre mis à jour'],
 ];
-$fusion = agenda_merge($existants, $entrants, ['Travaux'], new DateTimeImmutable('2026-08-20'));
+$fusion = agenda_merge($existants, $entrants, ['travaux'], new DateTimeImmutable('2026-08-20'));
 $parId = [];
 foreach ($fusion as $e) { $parId[$e['id']] = $e; }
 test('merge: le flux qui réussit remplace ses événements (pas de doublon)', count(array_filter($fusion, fn($e) => $e['id'] === 'travaux:uid1:2026-08-01')) === 1);
 test('merge: l\'entrant écrase l\'existant sur collision d\'id', $parId['travaux:uid1:2026-08-01']['title'] === 'Titre mis à jour');
-test('merge: le flux en échec ce run garde ses événements déjà connus', isset($parId['aleconserve:uid2:2026-08-05']));
+test('merge: le flux en échec ce run garde ses événements déjà connus', isset($parId['alec:uid2:2026-08-05']));
+
+// Cas de régression : renommer l'affichage (display_name) ne doit jamais dupliquer les
+// événements du même flux — seul feed_label identifie une même commission entre deux runs.
+$existantsAvantRenommage = [
+    ['id' => 'travaux:uid1:2026-08-01', 'feed_label' => 'travaux', 'commission' => 'travaux', 'start' => '2026-08-01T10:00:00+02:00', 'title' => 'Réunion'],
+];
+$entrantsApresRenommage = [
+    ['id' => 'travaux:uid1:2026-08-01', 'feed_label' => 'travaux', 'commission' => 'Commission travaux et grands projets', 'start' => '2026-08-01T10:00:00+02:00', 'title' => 'Réunion'],
+];
+$fusionRenommage = agenda_merge($existantsAvantRenommage, $entrantsApresRenommage, ['travaux'], new DateTimeImmutable('2026-08-20'));
+test('merge: renommer le nom d\'affichage ne duplique pas l\'événement', count($fusionRenommage) === 1);
+test('merge: le nom d\'affichage renommé est bien celui qui ressort', $fusionRenommage[0]['commission'] === 'Commission travaux et grands projets');
 
 // ── 14. Replis (nom, couleur) ─────────────────────────────────────────────────
 
