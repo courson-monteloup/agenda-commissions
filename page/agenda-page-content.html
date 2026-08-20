@@ -1,0 +1,220 @@
+<!-- wp:html -->
+<style>
+  #agenda-root { color-scheme: light; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+    Oxygen-Sans, Ubuntu, Cantarell, "Helvetica Neue", Helvetica, Arial, sans-serif; max-width: 1160px; margin: 0 auto; }
+  #agenda-status { padding: 1.2rem; text-align: center; color: #71717A; font-size: 1.05rem; }
+  #agenda-status.is-error { color: #a12; }
+  #agenda-legend { display: flex; flex-wrap: wrap; gap: .6rem 1.2rem; margin: 0 0 1rem; padding: .8rem 1rem;
+    background: #F9FEFD; border: 1px solid #C7C7C7; border-radius: 4px; font-size: .95rem; }
+  #agenda-legend .agenda-legend-item { display: flex; align-items: center; gap: .4rem; color: #27272A; }
+  #agenda-legend .agenda-legend-dot { width: .8rem; height: .8rem; border-radius: 4px; flex: none; }
+  #agenda-calendar { font-size: 1rem; }
+  /* FullCalendar v7 : plus de classes fixes ciblables en CSS (rendu interne atomique/hashé) —
+     on injecte nos propres noms de classe via les ClassName Inputs (eventClass, buttonClass,
+     toolbarTitleClass) plutôt que de cibler .fc-event/.fc-button-primary comme en v6. */
+  /* FullCalendar pose --fc-event-color sur chaque événement mais ne le consomme nulle
+     part sans thème (on n'en charge aucun, seul skeleton.css est chargé) — le point de
+     couleur est donc dessiné à la main via ::before, convention visuelle habituelle d'un
+     agenda (couleur + heure + titre). */
+  .agenda-event { border-radius: 4px; cursor: pointer; display: flex; align-items: baseline; gap: .4rem; padding: .1rem .3rem; }
+  .agenda-event:hover { background: #F9FEFD; }
+  .agenda-event::before { content: ''; width: .6rem; height: .6rem; min-width: .6rem; border-radius: 50%;
+    background: var(--fc-event-color, #888888); align-self: center; }
+  .agenda-toolbar-title { font-size: 1.2rem; font-weight: 600; color: #27272A; text-transform: capitalize; }
+  .agenda-btn { background: #257BC1; border: 1px solid #257BC1; color: #fff; border-radius: 4px;
+    padding: .35rem .8rem; font-size: .9rem; cursor: pointer; }
+  .agenda-btn:hover { background: #2270B0; border-color: #2270B0; }
+  .agenda-btn:disabled { opacity: .5; cursor: default; }
+
+  #agenda-modal-backdrop { display: none; position: fixed; inset: 0; background: rgba(39,39,42,.5); z-index: 9999;
+    align-items: center; justify-content: center; padding: 1rem; }
+  #agenda-modal-backdrop.is-open { display: flex; }
+  #agenda-modal { background: #FFFFFF; border-radius: 4px; max-width: 480px; width: 100%; max-height: 85vh;
+    overflow-y: auto; padding: 1.4rem 1.6rem; position: relative; box-shadow: 0 8px 30px rgba(0,0,0,.25); }
+  #agenda-modal-close { position: absolute; top: .6rem; right: .8rem; background: none; border: none;
+    font-size: 1.4rem; line-height: 1; cursor: pointer; color: #71717A; padding: .3rem .5rem; border-radius: 4px; }
+  #agenda-modal-close:hover { background: #F9FEFD; color: #27272A; }
+  #agenda-modal-commission { display: inline-block; font-size: .8rem; font-weight: 600; color: #fff;
+    padding: .15rem .55rem; border-radius: 4px; margin-bottom: .6rem; }
+  #agenda-modal h3 { margin: 0 0 .5rem; font-size: 1.25rem; color: #27272A; }
+  #agenda-modal .agenda-modal-line { margin: 0 0 .4rem; color: #27272A; font-size: 1rem; }
+  #agenda-modal .agenda-modal-line strong { color: #71717A; font-weight: 600; }
+  #agenda-modal-description { margin-top: .8rem; white-space: pre-line; color: #27272A; line-height: 1.5; }
+  #agenda-modal-voirplus { display: inline-block; margin-top: .5rem; background: none; border: none;
+    color: #257BC1; text-decoration: underline; cursor: pointer; font-size: .95rem; padding: 0; }
+</style>
+
+<div id="agenda-root">
+  <div id="agenda-status">Chargement de l'agenda…</div>
+  <div id="agenda-legend" style="display:none"></div>
+  <div id="agenda-calendar"></div>
+</div>
+
+<div id="agenda-modal-backdrop">
+  <div id="agenda-modal" role="dialog" aria-modal="true">
+    <button id="agenda-modal-close" aria-label="Fermer">×</button>
+    <span id="agenda-modal-commission"></span>
+    <h3 id="agenda-modal-title"></h3>
+    <p class="agenda-modal-line" id="agenda-modal-datetime"></p>
+    <p class="agenda-modal-line" id="agenda-modal-location" style="display:none"></p>
+    <div id="agenda-modal-description"></div>
+  </div>
+</div>
+
+<!-- skeleton.css = structure/layout uniquement (grille, flex), pas de thème visuel :
+     FullCalendar v7 sépare structure (skeleton) et habillage (theme+palette), contrairement
+     à v6 où le bundle injectait tout via JS. On n'utilise aucun thème FullCalendar — tout
+     l'habillage visuel ci-dessus (couleurs, boutons) est le nôtre, à la charte ColorMag. -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/fullcalendar@7.0.2/skeleton.css"
+      integrity="sha384-K5GILDUGPQFec0+PkoAk0hS02tO0vHA6dQJkUaFgWS8BcbPYIjdbl1Gmd9dmwX1c"
+      crossorigin="anonymous">
+<script src="https://cdn.jsdelivr.net/npm/fullcalendar@7.0.2/all/global.js"
+        integrity="sha384-VOBPyldKwKRFHmpOO0HhaDPzmZvV9B1YWOgHYV6e9gzklIm9Q0u4nHIEBPTrRSh6"
+        crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/fullcalendar@7.0.2/locales/fr/global.js"
+        integrity="sha384-c+BaRlKXrlm2u/EgP1v1PYuhfgRpmtthYKxUE3wzsZCy2d737nTFl58UzjR0jWeh"
+        crossorigin="anonymous"></script>
+
+<script>
+(function () {
+  var DESCRIPTION_TRUNCATE_LENGTH = 150;
+  var DATA_URL = '/apps/agenda-commissions/data/agenda.json';
+
+  var statusEl = document.getElementById('agenda-status');
+  var legendEl = document.getElementById('agenda-legend');
+  var calendarEl = document.getElementById('agenda-calendar');
+  var modalBackdrop = document.getElementById('agenda-modal-backdrop');
+  var modalCommission = document.getElementById('agenda-modal-commission');
+  var modalTitle = document.getElementById('agenda-modal-title');
+  var modalDatetime = document.getElementById('agenda-modal-datetime');
+  var modalLocation = document.getElementById('agenda-modal-location');
+  var modalDescription = document.getElementById('agenda-modal-description');
+
+  function showError() {
+    statusEl.textContent = 'Agenda temporairement indisponible.';
+    statusEl.classList.add('is-error');
+    statusEl.style.display = '';
+  }
+
+  function formatDateTimeFr(startIso, endIso, allDay) {
+    var start = new Date(startIso);
+    var end = new Date(endIso);
+    var dateFmt = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    if (allDay) return capitalize(dateFmt.format(start));
+    var timeFmt = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit' });
+    return capitalize(dateFmt.format(start)) + ' de ' + timeFmt.format(start) + ' à ' + timeFmt.format(end);
+  }
+
+  function capitalize(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
+
+  function truncateAtWord(text, maxLength) {
+    if (text.length <= maxLength) return { truncated: text, wasTruncated: false };
+    var cut = text.lastIndexOf(' ', maxLength);
+    if (cut <= 0) cut = maxLength;
+    return { truncated: text.slice(0, cut) + '…', wasTruncated: true };
+  }
+
+  function toFullCalendarEvent(e) {
+    return {
+      id: e.id,
+      title: e.title,
+      start: e.start,
+      end: e.end,
+      allDay: e.all_day,
+      color: e.color,
+      extendedProps: {
+        commission: e.commission,
+        location: e.location,
+        description: e.description,
+        recurring: e.recurring,
+        recurrenceOverride: e.recurrence_override,
+      },
+    };
+  }
+
+  function openEventModal(info) {
+    var props = info.event.extendedProps;
+    modalCommission.textContent = props.commission;
+    modalCommission.style.background = info.event.backgroundColor || info.event.borderColor || '#888888';
+    modalTitle.textContent = info.event.title;
+    modalDatetime.textContent = formatDateTimeFr(info.event.start, info.event.end || info.event.start, info.event.allDay);
+
+    if (props.location) {
+      modalLocation.innerHTML = '<strong>Lieu — </strong>';
+      modalLocation.appendChild(document.createTextNode(props.location));
+      modalLocation.style.display = '';
+    } else {
+      modalLocation.style.display = 'none';
+    }
+
+    modalDescription.innerHTML = '';
+    if (props.description) {
+      var result = truncateAtWord(props.description, DESCRIPTION_TRUNCATE_LENGTH);
+      var textNode = document.createElement('div');
+      textNode.textContent = result.truncated;
+      modalDescription.appendChild(textNode);
+      if (result.wasTruncated) {
+        var btn = document.createElement('button');
+        btn.id = 'agenda-modal-voirplus';
+        btn.type = 'button';
+        btn.textContent = 'voir plus';
+        btn.addEventListener('click', function () {
+          textNode.textContent = props.description;
+          btn.remove();
+        });
+        modalDescription.appendChild(btn);
+      }
+    }
+
+    modalBackdrop.classList.add('is-open');
+  }
+
+  function closeModal() { modalBackdrop.classList.remove('is-open'); }
+
+  document.getElementById('agenda-modal-close').addEventListener('click', closeModal);
+  modalBackdrop.addEventListener('click', function (e) { if (e.target === modalBackdrop) closeModal(); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeModal(); });
+
+  function buildLegend(commissions) {
+    if (!commissions || !commissions.length) return;
+    var sorted = commissions.slice().sort(function (a, b) { return a.name.localeCompare(b.name, 'fr'); });
+    legendEl.innerHTML = '';
+    sorted.forEach(function (c) {
+      var item = document.createElement('span');
+      item.className = 'agenda-legend-item';
+      var dot = document.createElement('span');
+      dot.className = 'agenda-legend-dot';
+      dot.style.background = c.color;
+      item.appendChild(dot);
+      item.appendChild(document.createTextNode(c.name));
+      legendEl.appendChild(item);
+    });
+    legendEl.style.display = '';
+  }
+
+  fetch(DATA_URL, { cache: 'no-store' })
+    .then(function (res) { if (!res.ok) throw new Error('HTTP ' + res.status); return res.json(); })
+    .then(function (data) {
+      if (!data || !Array.isArray(data.events)) throw new Error('format inattendu');
+
+      statusEl.style.display = 'none';
+      buildLegend(data.commissions);
+
+      var calendar = new FullCalendar.Calendar(calendarEl, {
+        initialView: 'dayGridMonth',
+        locale: 'fr',
+        firstDay: 1,
+        height: 'auto',
+        headerToolbar: { left: 'title', right: 'prev,next today' },
+        events: data.events.map(toFullCalendarEvent),
+        eventClick: function (info) { info.jsEvent.preventDefault(); openEventModal(info); },
+        eventClass: 'agenda-event',
+        toolbarTitleClass: 'agenda-toolbar-title',
+        buttonClass: 'agenda-btn',
+      });
+      calendar.render();
+    })
+    .catch(function () { showError(); });
+})();
+</script>
+<!-- /wp:html -->

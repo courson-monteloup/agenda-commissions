@@ -1,0 +1,14 @@
+*.log
+api/feeds.php
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Temporary files
+*.tmp
+~*
+*.swp
+*.swo
+*~
