@@ -1,5 +1,7 @@
 *.log
 api/feeds.php
+# Généré par le cron : peut contenir des noms saisis dans les agendas
+data/agenda.json
 
 # macOS
 .DS_Store
